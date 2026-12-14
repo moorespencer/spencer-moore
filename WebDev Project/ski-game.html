@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tree Line | Ski Game</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: #102a39;
+            color: #f0f8fb;
+            font: 1rem system-ui, sans-serif;
+        }
+        main { width: min(100% - 2rem, 32rem); margin: 1.5rem auto; }
+        a { color: #bce8f5; }
+        .page-links { display: flex; justify-content: flex-end; }
+        h1 { margin: 0.4rem 0; font-size: clamp(2rem, 8vw, 3.25rem); }
+        .scores { display: flex; justify-content: space-between; margin: 0 0 0.6rem; }
+        .course { position: relative; }
+        canvas {
+            display: block;
+            width: 100%;
+            aspect-ratio: 4 / 5;
+            border-radius: 1rem;
+            background: #e3f0f7;
+        }
+        .panel {
+            position: absolute;
+            inset: 0;
+            display: grid;
+            place-content: center;
+            padding: 1rem;
+            background: #102a3950;
+            border-radius: 1rem;
+            text-align: center;
+        }
+        .panel[hidden] { display: none; }
+        .panel > div { background: #102a39; border-radius: 1rem; padding: 1rem 1.5rem; }
+        .panel p { margin: 0 0 0.8rem; }
+        .difficulty { display: block; margin-bottom: 0.8rem; }
+        .difficulty select { font: inherit; margin-left: 0.35rem; }
+        button {
+            cursor: pointer;
+            border: 0;
+            border-radius: 0.6rem;
+            padding: 0.65rem 1rem;
+            background: #c8eff8;
+            color: #102a39;
+            font: 700 1rem system-ui, sans-serif;
+        }
+        button:focus-visible, a:focus-visible { outline: 3px solid #ffbf69; outline-offset: 3px; }
+        .controls { display: flex; gap: 0.6rem; margin-top: 0.65rem; }
+        .controls button { flex: 1; padding-inline: 0.45rem; touch-action: none; user-select: none; }
+        .controls button:disabled { opacity: 0.5; cursor: default; }
+        .open-game, .difficulty-options { display: none; }
+        body.embedded { background: #fff; color: #142d40; }
+        .embedded main { width: calc(100% - 2rem); margin: 0.85rem auto; }
+        .embedded .page-links { display: none; }
+        .embedded .game-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
+        .embedded .open-game { display: inline; color: #305d76; font-size: 0.75rem; }
+        .embedded h1 { font-size: 1.55rem; letter-spacing: -0.045em; }
+        .embedded .scores { font-size: 0.85rem; }
+        .embedded .panel { background: transparent; padding: 0.45rem; }
+        .embedded .panel > div { padding: 0.8rem; color: white; }
+        .embedded .panel p { font-size: 0.85rem; }
+        .embedded .difficulty { display: none; }
+        .embedded .difficulty-options { display: block; border: 0; padding: 0; margin: 0 0 0.65rem; }
+        .difficulty-options legend { margin: auto auto 0.3rem; font-size: 0.8rem; }
+        .difficulty-options label { display: inline-flex; align-items: center; gap: 0.2rem; padding: 0.25rem; border-radius: 0.35rem; background: #23465c; font-size: 0.75rem; }
+        .difficulty-options input { margin: 0; accent-color: #b9e9fa; }
+        .embedded #start { width: 100%; background: #b9e9fa; }
+        .embedded .controls button { background: #eaf4f9; }
+        .embedded .controls + p { margin: 0.45rem 0; font-size: 0.85rem; }
+    </style>
+</head>
+<body>
+    <main>
+        <nav class="page-links" aria-label="Page navigation">
+            <a href="fromscratch.html">← Ski Day</a>
+        </nav>
+        <header class="game-heading">
+            <h1>Tree Line</h1>
+            <a class="open-game" href="ski-game.html" target="_top">Open full game ↗</a>
+        </header>
+        <div class="scores">
+            <span>Distance <strong id="distance">0 m</strong></span>
+            <span>Best <strong id="best">0 m</strong></span>
+        </div>
+        <div class="course">
+            <canvas id="slope" width="480" height="600" aria-label="Downhill ski course"></canvas>
+            <div class="panel" id="panel">
+                <div>
+                    <p id="message" role="status">Steer around the trees.</p>
+                    <label class="difficulty">
+                        Difficulty
+                        <select id="difficulty">
+                            <option value="easy">Easy</option>
+                            <option value="medium" selected>Medium</option>
+                            <option value="hard">Hard</option>
+                        </select>
+                    </label>
+                    <fieldset class="difficulty-options">
+                        <legend>Difficulty</legend>
+                        <label><input type="radio" name="level" value="easy"> Easy</label>
+                        <label><input type="radio" name="level" value="medium" checked> Medium</label>
+                        <label><input type="radio" name="level" value="hard"> Hard</label>
+                    </fieldset>
+                    <button id="start">Start skiing</button>
+                </div>
+            </div>
+        </div>
+        <div class="controls">
+            <button data-direction="-1" disabled>← Left</button>
+            <button id="jump" disabled>Jump</button>
+            <button data-direction="1" disabled>Right →</button>
+        </div>
+        <p>Steer with ← or →. Jump with Space.</p>
+    </main>
+    <script>
+        if (new URLSearchParams(location.search).get('embed') === '1') {
+            document.body.classList.add('embedded');
+        }
+
+        const canvas = document.querySelector('#slope');
+        const ctx = canvas.getContext('2d');
+        const panel = document.querySelector('#panel');
+        const message = document.querySelector('#message');
+        const start = document.querySelector('#start');
+        const difficulty = document.querySelector('#difficulty');
+        const difficultyOptions = document.querySelector('.difficulty-options');
+        difficultyOptions.addEventListener('change', event => {
+            difficulty.value = event.target.value;
+            difficulty.dispatchEvent(new Event('change'));
+        });
+        const levels = {
+            easy: { startingSpeed: 130, maxSpeed: 295, treeInterval: 0.92, treeRate: 1 },
+            medium: { startingSpeed: 170, maxSpeed: 390, treeInterval: 0.64, treeRate: 1 },
+            hard: { startingSpeed: 225, maxSpeed: 460, treeInterval: 0.48, treeRate: 1.5 }
+        };
+        const distanceLabel = document.querySelector('#distance');
+        const bestLabel = document.querySelector('#best');
+        const controls = [...document.querySelectorAll('[data-direction]')];
+        const jumpButton = document.querySelector('#jump');
+        const keys = new Set();
+        const touches = new Map();
+        const skierY = 455;
+        const jumpDuration = 0.65;
+        const jumpPeak = 52;
+        const treeClearance = 24;
+        const centerLanes = [200, 240, 280];
+        const outerLanes = [40, 120, 360, 440];
+        let skierX = 240;
+        let trees = [];
+        let distance = 0;
+        const bestByLevel = { easy: 0, medium: 0, hard: 0 };
+        let activeLevel = difficulty.value;
+        let snowOffset = 0;
+        let nextTree = 0;
+        let lastTime = 0;
+        let running = false;
+        let jumpTime = jumpDuration;
+
+        function jump() {
+            if (running && jumpTime >= jumpDuration) jumpTime = 0;
+        }
+
+        function drawTree(x, y, size) {
+            ctx.fillStyle = '#8cadbd';
+            ctx.beginPath();
+            ctx.ellipse(x + 8, y + 12, size, size * 0.28, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#6a534b';
+            ctx.fillRect(x - 3, y - 3, 6, 14);
+            ctx.fillStyle = '#17594e';
+            ctx.beginPath();
+            ctx.moveTo(x, y - size * 2.2);
+            ctx.lineTo(x + size, y + 3);
+            ctx.lineTo(x - size, y + 3);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#d5eee8';
+            ctx.beginPath();
+            ctx.moveTo(x, y - size * 2.2);
+            ctx.lineTo(x + size * 0.47, y - size * 1.15);
+            ctx.lineTo(x - size * 0.15, y - size * 1.4);
+            ctx.lineTo(x - size * 0.47, y - size * 1.15);
+            ctx.fill();
+        }
+
+        function draw(jumpHeight = 0) {
+            ctx.fillStyle = '#e3f0f7';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#c6dee9';
+            for (let i = 0; i < 45; i++) {
+                ctx.fillRect((i * 83) % 480, (i * 47 + snowOffset) % 600, 4, 11);
+            }
+            for (const tree of trees) {
+                drawTree(tree.x, tree.y, 19);
+            }
+            if (jumpHeight > 0) {
+                ctx.fillStyle = '#13374544';
+                ctx.beginPath();
+                ctx.ellipse(skierX, skierY + 13, 15, 5, 0, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.save();
+            ctx.translate(skierX, skierY - jumpHeight);
+            ctx.fillStyle = '#133745';
+            ctx.fillRect(-12, -10, 5, 29);
+            ctx.fillRect(7, -10, 5, 29);
+            ctx.fillStyle = '#e15e43';
+            ctx.fillRect(-10, -11, 20, 19);
+            ctx.fillStyle = '#102a39';
+            ctx.beginPath();
+            ctx.arc(0, -12, 7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function finish() {
+            running = false;
+            bestByLevel[activeLevel] = Math.max(bestByLevel[activeLevel], Math.floor(distance));
+            bestLabel.textContent = bestByLevel[activeLevel] + ' m';
+            message.textContent = 'You hit a tree. Distance: ' + Math.floor(distance) + ' m.';
+            start.textContent = 'Ski again';
+            panel.hidden = false;
+            controls.forEach(button => { button.disabled = true; });
+            jumpButton.disabled = true;
+            start.focus();
+        }
+
+        function frame(now) {
+            const elapsed = Math.min((now - lastTime) / 1000, 0.04);
+            lastTime = now;
+            const level = levels[activeLevel];
+            const speed = Math.min(level.startingSpeed + distance * 0.65, level.maxSpeed);
+            const held = [...touches.values()];
+            const direction = Number(keys.has('ArrowRight') || held.includes(1))
+                - Number(keys.has('ArrowLeft') || held.includes(-1));
+            skierX = Math.max(18, Math.min(462, skierX + direction * 285 * elapsed));
+            jumpTime = Math.min(jumpTime + elapsed, jumpDuration);
+            const jumpProgress = jumpTime / jumpDuration;
+            const jumpHeight = 4 * jumpPeak * jumpProgress * (1 - jumpProgress);
+
+            distance += speed * elapsed / 15;
+            snowOffset = (snowOffset + speed * elapsed) % 600;
+            nextTree -= elapsed;
+            if (nextTree <= 0) {
+                const lanes = Math.random() < 0.6 ? centerLanes : outerLanes;
+                const x = lanes[Math.floor(Math.random() * lanes.length)];
+                trees.push({ x, y: -28 });
+                nextTree = (level.treeInterval + Math.random() * 0.16) / level.treeRate;
+            }
+
+            for (const tree of trees) {
+                tree.y += speed * elapsed;
+            }
+            trees = trees.filter(tree => tree.y < 650);
+            distanceLabel.textContent = Math.floor(distance) + ' m';
+            draw(jumpHeight);
+
+            if (jumpHeight < treeClearance && trees.some(tree => Math.abs(tree.x - skierX) < 24
+                && Math.abs(tree.y - skierY) < 19)) {
+                finish();
+                return;
+            }
+            requestAnimationFrame(frame);
+        }
+
+        difficulty.addEventListener('change', () => {
+            bestLabel.textContent = bestByLevel[difficulty.value] + ' m';
+        });
+
+        start.addEventListener('click', () => {
+            if (running) return;
+            activeLevel = difficulty.value;
+            bestLabel.textContent = bestByLevel[activeLevel] + ' m';
+            keys.clear();
+            touches.clear();
+            skierX = 240;
+            jumpTime = jumpDuration;
+            trees = [];
+            distance = 0;
+            snowOffset = 0;
+            nextTree = 0.25;
+            lastTime = performance.now();
+            running = true;
+            panel.hidden = true;
+            controls.forEach(button => { button.disabled = false; });
+            jumpButton.disabled = false;
+            requestAnimationFrame(frame);
+        });
+
+        window.addEventListener('keydown', event => {
+            if (running && event.code === 'Space') {
+                event.preventDefault();
+                if (!event.repeat) jump();
+            }
+            if (running && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+                event.preventDefault();
+                keys.add(event.key);
+            }
+        });
+        jumpButton.addEventListener('click', jump);
+        window.addEventListener('keyup', event => keys.delete(event.key));
+        window.addEventListener('blur', () => {
+            keys.clear();
+            touches.clear();
+        });
+
+        for (const button of controls) {
+            button.addEventListener('pointerdown', event => {
+                button.setPointerCapture(event.pointerId);
+                touches.set(event.pointerId, Number(button.dataset.direction));
+            });
+            button.addEventListener('lostpointercapture', event => touches.delete(event.pointerId));
+        }
+
+        draw();
+    </script>
+</body>
+</html>
